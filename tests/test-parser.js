@@ -304,6 +304,21 @@ try {
   );
   assert.strictEqual(resolved, newTranscript);
 
+  // Fresh session with brand-new conversation_id whose transcript doesn't exist yet
+  // MUST return null instead of bleeding an older closed chat's transcript.
+  const brandNewResolved = resolveTranscript(
+    { conversation_id: 'conv-brand-new-empty' },
+    { homedir: tmpDir, statePath }
+  );
+  assert.strictEqual(brandNewResolved, null);
+
+  // Fresh launch with no conversation_id and zero tokens MUST also return null.
+  const freshWelcomeResolved = resolveTranscript(
+    { agent_state: 'idle', context_window: { total_input_tokens: 0, total_output_tokens: 0 } },
+    { homedir: tmpDir, statePath }
+  );
+  assert.strictEqual(freshWelcomeResolved, null);
+
   const parsed = parseTranscript(resolved);
   assert.strictEqual(parsed.toolCounts.bash, 1);
   assert.strictEqual(parsed.toolCounts.agent, 1);

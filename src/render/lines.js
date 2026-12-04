@@ -616,14 +616,18 @@ function renderHUD(payload = {}, config = {}, transcriptData = {}, options = {})
   let completedPayloadSubs = [];
   let hasStructuredPayloadSubs = false;
 
-  if (Array.isArray(j.subagents) && j.subagents.length > 0) {
-    hasStructuredPayloadSubs = j.subagents.some(s => s && typeof s === 'object' && s.status);
-    if (hasStructuredPayloadSubs) {
-      runningPayloadSubs = j.subagents.filter(s => s && String(s.status).toLowerCase() === 'running');
-      completedPayloadSubs = j.subagents.filter(s => s && String(s.status).toLowerCase() !== 'running');
-      agentCount = runningPayloadSubs.length;
+  if (Array.isArray(j.subagents)) {
+    if (j.subagents.length > 0) {
+      hasStructuredPayloadSubs = j.subagents.some(s => s && typeof s === 'object' && s.status);
+      if (hasStructuredPayloadSubs) {
+        runningPayloadSubs = j.subagents.filter(s => s && String(s.status).toLowerCase() === 'running');
+        completedPayloadSubs = j.subagents.filter(s => s && String(s.status).toLowerCase() !== 'running');
+        agentCount = runningPayloadSubs.length;
+      } else {
+        agentCount = j.subagents.length;
+      }
     } else {
-      agentCount = j.subagents.length;
+      agentCount = 0;
     }
   } else if (tData.activeAgents != null) {
     agentCount = tData.activeAgents;

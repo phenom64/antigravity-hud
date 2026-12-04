@@ -335,4 +335,20 @@ const tokensOnlyLines = renderHUD(
 );
 assert.ok(tokensOnlyLines[1].includes('250.0k/1.0m'));
 
+// Authoritative empty payload.subagents: [] must override stale transcript subagents
+const emptySubsLines = renderHUD(
+  {
+    model: 'Gemini 4 Neon',
+    terminal_width: 130,
+    subagents: []
+  },
+  { preset: 'full', colorMode: false, enableLinks: false },
+  {
+    agentInvoked: 3,
+    activeSubagents: [{ role: 'Stale Subagent', elapsedSeconds: 268 }]
+  }
+);
+assert.ok(emptySubsLines[3].includes('0 agents'));
+assert.ok(!emptySubsLines[3].includes('Stale Subagent'));
+
 console.log('✔ Line & title renderer tests passed');

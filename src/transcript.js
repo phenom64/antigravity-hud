@@ -146,6 +146,7 @@ function resolveTranscript(j, options = {}) {
   const home = options.homedir || os.homedir();
   const statePath = options.statePath || path.join(home, '.gemini', 'antigravity-cli', 'antigravity-hud-state.json');
   const convId = (j && (j.conversation_id || j.session_id)) ? String(j.conversation_id || j.session_id) : null;
+  const hasExplicitIdentity = Boolean(convId || (j && j.transcript_path));
 
   // 1. Check explicit payload transcript_path and conversation_id brain directories first
   const candidates = [];
@@ -170,21 +171,45 @@ function resolveTranscript(j, options = {}) {
     } catch (_) {}
   }
 
-  // 2. Try reading state cache, but only accept if conversationId matches (or no convId in payload)
+  // If the CLI already gave us a conversation_id / session_id / transcript_path and its
+  // transcript file does not exist on disk yet (e.g. brand-new chat before first turn),
+  // NEVER fall back to an unrelated older chat's transcript.
+  if (hasExplicitIdentity) {
+    return null;
+  }
+
+  // Fresh launch / empty welcome-screen payload (no conversation_id and zero tokens):
+  // do not bleed telemetry from the previous closed session.
+  const cw = (j && typeof j.context_window === 'object' && j.context_window) ? j.context_window : {};
+  const hasTokenActivity = Boolean(
+    (cw.total_input_tokens || 0) > 0 ||
+    (cw.total_output_tokens || 0) > 0 ||
+    (cw.used_percentage || 0) > 0 ||
+    (j && (j.context_used || j.tokens_used || 0) > 0)
+  );
+  if (!hasTokenActivity) {
+    return null;
+  }
+
+  // 2. Legacy fallback (older CLI versions omitting conversation_id during an active session):
+  // Only accept recently modified transcripts (within 5 minutes) to avoid stale closed chats.
+  const maxStaleMs = options.maxFallbackAgeMs != null ? options.maxFallbackAgeMs : (5 * 60 * 1000);
+  const nowMs = options.now != null ? options.now : Date.now();
+
   try {
     if (fs.existsSync(statePath)) {
       const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
       const cachedPath = state && state.transcriptPath;
       if (cachedPath && fs.existsSync(cachedPath)) {
-        const matchesConv = !convId || state.conversationId === convId || cachedPath.includes(convId);
-        if (matchesConv) {
+        const stat = fs.statSync(cachedPath);
+        if (nowMs - stat.mtimeMs <= maxStaleMs) {
           return cachedPath;
         }
       }
     }
   } catch (_) {}
 
-  // 3. Fallback: Search common brain directories (direct layout only, no deep recursion)
+  // 3. Fallback: Search common brain directories (direct layout only, recent files only)
   const searchDirs = [
     path.join(home, '.gemini', 'antigravity-cli', 'brain'),
     path.join(home, '.gemini', 'antigravity', 'brain'),
@@ -195,11 +220,12 @@ function resolveTranscript(j, options = {}) {
       if (fs.existsSync(d)) all.push(...findTranscriptsInBrainDir(d));
     } catch (_) {}
   }
-  if (all.length === 0) return null;
-  all.sort((a, b) => b.mtime - a.mtime);
-  const foundPath = all[0].path;
+  const recent = all.filter(item => (nowMs - item.mtime) <= maxStaleMs);
+  if (recent.length === 0) return null;
+  recent.sort((a, b) => b.mtime - a.mtime);
+  const foundPath = recent[0].path;
 
-  saveTranscriptCache(statePath, foundPath, convId);
+  saveTranscriptCache(statePath, foundPath, null);
   return foundPath;
 }
 
